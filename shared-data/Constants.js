@@ -52,7 +52,7 @@ export const SETTINGS = {
     ZONE_ENEMY_CAP: 50,
     // Spawn chance per second grows only slightly from zone to zone
     // (linear): zone i spawns at BASE + PER_ZONE * (i - 1).
-    ZONE_SPAWN_CHANCE_BASE: 0.15,
+    ZONE_SPAWN_CHANCE_BASE: 0.2,
     ZONE_SPAWN_CHANCE_PER_ZONE: 0.05,
     // [min, max] rarity an enemy spawned in each zone starts with.
     ZONE_RARITY_RANGES: [[1, 3], [3, 6], [6, 9], [9, 12]],
