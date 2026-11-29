@@ -62,7 +62,7 @@ export const SETTINGS = {
     // step up one rarity at a time with ENEMY_RARITY_UPGRADE_CHANCE, never
     // past the zone's maximum.
     ENEMY_RARITY_MAX: 12,
-    ENEMY_RARITY_UPGRADE_CHANCE: 0.25,
+    ENEMY_RARITY_UPGRADE_CHANCE: 0.4,
     // The boss rarity. Only an enemy that rolled ENEMY_RARITY_MAX can become
     // one, with this chance, and only while no other boss is alive.
     ENEMY_BOSS_RARITY: 13,
