@@ -27,7 +27,7 @@ const MAIN_SERVER_URL = "https://a-polygon-game.onrender.com";
 // FFA: a separate Render service, configured at build time through
 // VITE_FFA_SERVER_URL (e.g. https://<service>.onrender.com). It is a public
 // URL, not a secret.
-const FFA_SERVER_URL = "https://a-polygon-ffa-game.onrender.com";
+const FFA_SERVER_URL = "https://a-polygon-ffa-server.onrender.com";
 
 class ServerConfigError extends Error {
     constructor(message) {
