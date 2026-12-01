@@ -65,6 +65,7 @@ export class BattleRoom extends Room {
     onCreate(options) {
         this.mode = this.constructor.mode;
         this.state.mode = this.mode;
+        console.log(`[${this.mode}-server] Room ${this.roomId} created.`);
 
         // The main world is an always-on simulation, not something that only
         // exists while someone's connected: zones keep spawning/ticking with
@@ -426,7 +427,10 @@ export class BattleRoom extends Room {
             }
 
             const event = {
-                eventId: `${this.roomId}:${pending.sessionId}:${++this._xpEventSeq}`,
+                // Prefixed with the service, so ids stay unique even though
+                // Main Mode and FFA run as separate servers that both save to
+                // the same player records.
+                eventId: `${this.mode}:${this.roomId}:${pending.sessionId}:${++this._xpEventSeq}`,
                 kind: pending.kind,
                 amount: pending.amount,
             };
@@ -548,6 +552,7 @@ export class BattleRoom extends Room {
     // to reconnect to, failing immediately with "seat reservation expired"
     // (confirmed by direct testing before this fix).
     async onDrop(client) {
+        console.log(`[${this.mode}-server] Room ${this.roomId}: ${client.sessionId} connection dropped; holding their seat for reconnection.`);
         // Covers the SDK's own ~15-attempt exponential-backoff retry window
         // with room to spare. PlayerState is left completely untouched while
         // this is pending — Colyseus skips onJoin() on a successful
@@ -566,6 +571,7 @@ export class BattleRoom extends Room {
     // "Main Menu" button, which calls room.leave() -> CloseCode.CONSENTED),
     // or onDrop()'s reconnection window above expired/failed.
     onLeave(client) {
+        console.log(`[${this.mode}-server] Room ${this.roomId}: ${client.sessionId} left (${Math.max(0, this.state.players.size - 1)} players remain).`);
         const player = this.state.players.get(client.sessionId);
         const unacked = player?._unackedXP?.size
             ? [...player._unackedXP.values()].map((entry) => entry.event)
@@ -603,7 +609,7 @@ export class BattleRoom extends Room {
     }
 
     onDispose() {
-        console.log("room", this.roomId, "disposing...");
+        console.log(`[${this.mode}-server] Room ${this.roomId} disposing.`);
 
         if (!this._pendingXPSaves?.size) {
             return;

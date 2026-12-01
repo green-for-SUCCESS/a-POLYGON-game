@@ -9,6 +9,12 @@ import { monitorEventLoopDelay } from "node:perf_hooks";
 
 const startedAt = Date.now();
 let ready = false;
+let serviceMode = "unknown";
+
+// "main" or "ffa": which service this process is (shown in /health and logs).
+export function setServiceMode(mode) {
+    serviceMode = mode;
+}
 
 const loopDelay = monitorEventLoopDelay({ resolution: 20 });
 loopDelay.enable();
@@ -25,7 +31,7 @@ function sampleLoopDelay() {
 
     if (lastWindow.p99Ms > 1000) {
         console.warn(
-            `[health] Event loop is overloaded: p99 delay ${lastWindow.p99Ms}ms, max ${lastWindow.maxMs}ms over the last minute.`
+            `[${serviceMode}-server] Event loop is overloaded: p99 delay ${lastWindow.p99Ms}ms, max ${lastWindow.maxMs}ms over the last minute.`
         );
     }
 }
@@ -45,6 +51,7 @@ export function getHealth() {
     const memory = process.memoryUsage();
     return {
         status: ready ? "ok" : "starting",
+        service: serviceMode,
         ready,
         uptimeSec: Math.round((Date.now() - startedAt) / 1000),
         eventLoopDelayLastMinute: lastWindow,

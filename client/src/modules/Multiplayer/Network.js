@@ -10,19 +10,65 @@ import { applyKnockback } from "../Logic/Physics.js";
 import { playSlashEffect } from "../Entities/Effects.js";
 import { getPlayerLevelFromState } from "../../../../shared-data/Progression.js";
 import { toXP, xpToString } from "../../../../shared-data/XPMath.js";
-import { ROOM_NAMES, normalizeGameMode } from "../../../../shared-data/GameModes.js";
+import { GAME_MODES, ROOM_NAMES, normalizeGameMode } from "../../../../shared-data/GameModes.js";
 import { loadGuestProfile } from "./GuestStore.js";
 import { showBossSpawnNotice } from "../UI/BossUI.js";
 import { SETTINGS } from "../../../../shared-data/Constants.js";
 import { isDevBuild } from "../Dev/DevFlag.js";
 import { showConnectionStatus, hideConnectionStatus } from "./ConnectionStatus.js";
 
-// Every build — including the dev-tools build served locally by Vite —
-// talks to the deployed Render server. Dev auth is validated there against
-// the DEV_SECRET configured in Render's environment settings.
-const SERVER_URL = "https://a-polygon-game.onrender.com";
+// Each game mode has its own backend service, and a session only ever
+// talks to the one for its mode. Every build — including the dev-tools
+// build served locally by Vite — uses the deployed Render services; there is
+// no localhost fallback and no fallback from one service to the other.
+//
+// Main Mode: the existing Render service (unchanged).
+const MAIN_SERVER_URL = "https://a-polygon-game.onrender.com";
+// FFA: a separate Render service, configured at build time through
+// VITE_FFA_SERVER_URL (e.g. https://<service>.onrender.com). It is a public
+// URL, not a secret.
+const FFA_SERVER_URL = (import.meta.env.VITE_FFA_SERVER_URL || "").trim();
 
-export const client = new Colyseus.Client(SERVER_URL);
+class ServerConfigError extends Error {
+    constructor(message) {
+        super(message);
+        this.name = "ServerConfigError";
+    }
+}
+
+// The backend URL for a mode. Must be https:// (Colyseus then uses wss://
+// for the game connection) or wss://.
+function getServerUrl(mode) {
+    if (mode === GAME_MODES.FFA) {
+        if (!FFA_SERVER_URL) {
+            throw new ServerConfigError("The Free-for-All server isn't configured in this build (VITE_FFA_SERVER_URL is not set).");
+        }
+        if (!/^(https|wss):\/\/[^\s/]+/i.test(FFA_SERVER_URL)) {
+            throw new ServerConfigError("The Free-for-All server address is invalid (VITE_FFA_SERVER_URL must start with https://).");
+        }
+        return FFA_SERVER_URL.replace(/\/+$/, "");
+    }
+    return MAIN_SERVER_URL;
+}
+
+// One Colyseus client per backend, created on first use.
+const clients = new Map();
+function getClient(mode) {
+    const url = getServerUrl(mode);
+    if (!clients.has(url)) {
+        clients.set(url, new Colyseus.Client(url));
+    }
+    return { client: clients.get(url), url };
+}
+
+// For log messages before a mode is known.
+function describeServer(mode) {
+    try {
+        return getServerUrl(mode);
+    } catch {
+        return `the ${mode} server (not configured)`;
+    }
+}
 
 // Serializes connection attempts: a stray second call to connect() (e.g. a
 // manual retry click landing while an auto-retry is still in flight) must
@@ -53,6 +99,9 @@ function describeConnectError(e) {
     const message = String(e?.message || e || "");
     const code = typeof e?.code === "number" ? e.code : null;
 
+    if (e instanceof ServerConfigError) {
+        return e.message;
+    }
     if (e instanceof JoinTimeoutError) {
         return "The server isn't responding (it may be starting up, overloaded or down).";
     }
@@ -86,17 +135,48 @@ function describeConnectError(e) {
     return `Couldn't connect to the server: ${message || "unknown error"}`;
 }
 
+// Each connect() call is a new connection session that supersedes any
+// earlier one still running (e.g. one stuck waiting for "Click to retry", or
+// backing off, after the other mode's server failed). The old loop exits at
+// its next checkpoint, and a join it still had in flight is discarded by the
+// attemptGeneration check, so only the newest session can ever connect.
+let connectSession = 0;
+let wakeWaitingLoop = null;
+
 export async function connect() {
-    if (connecting) {
-        return;
-    }
+    const session = ++connectSession;
+    attemptGeneration++;        // invalidate an older loop's in-flight join
+    wakeWaitingLoop?.();        // let a loop parked on a wait notice and exit
+    wakeWaitingLoop = null;
 
     connecting = true;
     try {
-        return await connectWithRetry();
+        return await connectWithRetry(session);
     } finally {
-        connecting = false;
+        if (session === connectSession) {
+            connecting = false;
+        }
     }
+}
+
+function isCurrentSession(session) {
+    return session === connectSession;
+}
+
+// Resolves after `ms`, on the user's retry click (ms = null), or as soon as
+// a newer connect() supersedes this session.
+function waitForRetry(ms, onClickSetup) {
+    return new Promise((resolve) => {
+        const timer = ms != null ? setTimeout(resolve, ms) : null;
+        wakeWaitingLoop = () => {
+            clearTimeout(timer);
+            resolve();
+        };
+        onClickSetup?.(() => {
+            clearTimeout(timer);
+            resolve();
+        });
+    });
 }
 
 // The initial join is the one network call nothing else here recovers from
@@ -105,10 +185,14 @@ export async function connect() {
 // BattleRoom.onDrop — already handles). A handful of short, backed-off
 // retries covers a brief "server not reachable yet" blip; past that, this
 // waits for an explicit click rather than retrying forever in the background.
-async function connectWithRetry() {
+async function connectWithRetry(session) {
     let attempt = 0;
 
     for (;;) {
+        if (!isCurrentSession(session)) {
+            return null; // superseded by a newer connect()
+        }
+
         // If the server accepts the connection but never answers (e.g. the
         // Render instance is waking up or down), the join request neither
         // succeeds nor fails, so nothing below would ever say so. Report it
@@ -117,7 +201,7 @@ async function connectWithRetry() {
         const slowNotice = setTimeout(() => {
             showConnectionStatus("Still waiting for the server… it may be starting up or unavailable.", "warn");
             if (import.meta.env.MODE !== "production" && isDevBuild()) {
-                variable.devLog.push(`… No response from ${SERVER_URL} after ${SLOW_CONNECT_MS / 1000}s. The server may be starting up or unavailable.`);
+                variable.devLog.push(`… No response from ${describeServer(normalizeGameMode(variable.gameMode))} after ${SLOW_CONNECT_MS / 1000}s. The server may be starting up or unavailable.`);
             }
         }, SLOW_CONNECT_MS);
 
@@ -134,6 +218,9 @@ async function connectWithRetry() {
             hideConnectionStatus();
             return room;
         } catch (e) {
+            if (!isCurrentSession(session)) {
+                return null; // superseded: don't report or retry for it
+            }
             if (e instanceof JoinTimeoutError) {
                 // Abandon it: if it ever completes, attemptConnect sees the
                 // newer generation and leaves that room straight away.
@@ -145,14 +232,15 @@ async function connectWithRetry() {
             console.error(`❌ Connection attempt ${attempt} failed: ${reason}`, e);
 
             if (import.meta.env.MODE !== "production" && isDevBuild()) {
-                variable.devLog.push(`✗ Attempt ${attempt} to ${SERVER_URL} failed: ${reason}`);
+                variable.devLog.push(`✗ Attempt ${attempt} to ${describeServer(normalizeGameMode(variable.gameMode))} failed: ${reason}`);
             }
 
-            if (attempt >= MAX_AUTO_RETRIES) {
-                await new Promise((resolve) => {
+            // A missing/invalid server address won't fix itself by retrying.
+            if (attempt >= MAX_AUTO_RETRIES || e instanceof ServerConfigError) {
+                await waitForRetry(null, (onClick) => {
                     showConnectionStatus(`${reason} Click to retry.`, "error", () => {
                         attempt = 0;
-                        resolve();
+                        onClick();
                     });
                 });
                 continue;
@@ -160,7 +248,7 @@ async function connectWithRetry() {
 
             const delaySeconds = Math.min(10, 2 ** (attempt - 1));
             showConnectionStatus(`${reason} Retrying in ${delaySeconds}s…`, "warn");
-            await new Promise((r) => setTimeout(r, delaySeconds * 1000));
+            await waitForRetry(delaySeconds * 1000);
         } finally {
             clearTimeout(slowNotice);
             clearTimeout(joinTimer);
@@ -169,6 +257,10 @@ async function connectWithRetry() {
 }
 
 async function attemptConnect(generation) {
+    // Never keep a session on the other backend (or an earlier one) open
+    // alongside the new one. Done first, so it happens even if this attempt
+    // then fails (e.g. the selected mode's server isn't configured or is down).
+    leaveCurrentRoom();
     let username = variable.username || "";
     let xp = xpToString(toXP(variable.persistentXP));
     let idToken = null;
@@ -263,6 +355,9 @@ async function attemptConnect(generation) {
         logDevTokenDiagnostic(joinOptions);
     }
 
+    // Only this mode's backend; throws ServerConfigError if it isn't set up.
+    const { client, url: serverUrl } = getClient(requestedMode);
+
     const room = await client.joinOrCreate(ROOM_NAMES[requestedMode], joinOptions);
 
     // A join that was started under a different identity or mode than the
@@ -281,7 +376,7 @@ async function attemptConnect(generation) {
         throw stale;
     }
 
-    console.log("✅ Connected!");
+    console.log(`✅ Connected to the ${requestedMode} server (${serverUrl}).`);
     console.log("Room:", room.roomId);
 
     variable.room = room
@@ -527,6 +622,29 @@ async function attemptConnect(generation) {
     return room;
 }
 
+function leaveCurrentRoom() {
+    const room = variable.room;
+    variable.room = null;
+    if (room) {
+        try {
+            room.leave(); // consented: no reconnect prompt for it
+        } catch {
+        }
+        // The server removes the session as soon as it gets the leave
+        // message, but the socket itself was observed to stay open on the
+        // client afterwards. Close it ourselves once the server has had time
+        // to finish, so switching modes never leaves an idle socket behind.
+        setTimeout(() => {
+            try {
+                if (room.connection?.isOpen) {
+                    room.connection.close();
+                }
+            } catch {
+            }
+        }, 2000);
+    }
+}
+
 // The server's mode for this room (BattleRoomState.mode) is authoritative;
 // the requested mode is only used until the first state arrives.
 function syncGameMode(room) {
@@ -552,7 +670,7 @@ function logDevTokenDiagnostic(joinOptions) {
             : `✗ Client developer configuration is missing: VITE_DEV_SECRET is not set in client/.env.devtools (Vite mode "devtools"). Add it there and restart the dev server.`)
         : !joinOptions.devToken
             ? `✗ Developer token was not included in the connection request (VITE_DEV_SECRET is set, mode "${mode}").`
-            : `Dev token sent to ${SERVER_URL} (Vite mode "${mode}"). Waiting for server authorization…`;
+            : `Dev token sent to ${describeServer(normalizeGameMode(variable.gameMode))} (Vite mode "${mode}"). Waiting for server authorization…`;
 
     // Without a token the server never replies with devAuthResult, so this
     // is already final; with one, commands stay disabled until it replies.

@@ -1,0 +1,32 @@
+# Render Blueprint for the separate Free-for-All backend.
+#
+# Only the FFA service is described here. The existing Main Mode service
+# (a-polygon-game.onrender.com) was created in the Render dashboard and is
+# NOT managed by this file, so applying this Blueprint does not touch it.
+#
+# The FFA service runs from the same repository and the same server/
+# package, but a different entry point (src/ffa-index.js), so it registers
+# only the "ffa" room type and never starts the Main Mode world.
+services:
+  - type: web
+    name: a-polygon-game-ffa
+    runtime: node
+    rootDir: server
+    # server/package.json has no real build step ("build": "exit 0");
+    # installing dependencies is all that's needed.
+    buildCommand: npm install
+    startCommand: npm run start:ffa
+    # Cheap liveness/readiness endpoint (no database calls); 503 until ready.
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Secrets are entered in the dashboard (sync: false = never stored
+      # here). This service does NOT inherit the Main Mode service's values.
+      - key: DEV_SECRET
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: MONITOR_PASSWORD
+        sync: false

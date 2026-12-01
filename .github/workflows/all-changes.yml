@@ -41,6 +41,12 @@ jobs:
 
       - name: Build client
         working-directory: ./client
+        env:
+          # Public URL of the separate Free-for-All Render service (not a
+          # secret). Set it under Settings -> Secrets and variables ->
+          # Actions -> Variables. If unset, the FFA button reports that the
+          # FFA server isn't configured; Main Mode is unaffected.
+          VITE_FFA_SERVER_URL: ${{ vars.VITE_FFA_SERVER_URL }}
         run: npm run build
 
       - name: Setup Pages
