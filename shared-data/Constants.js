@@ -52,7 +52,7 @@ export const SETTINGS = {
     ZONE_ENEMY_CAP: 50,
     // Spawn chance per second grows only slightly from zone to zone
     // (linear): zone i spawns at BASE + PER_ZONE * (i - 1).
-    ZONE_SPAWN_CHANCE_BASE: 0.2,
+    ZONE_SPAWN_CHANCE_BASE: 0.35,
     ZONE_SPAWN_CHANCE_PER_ZONE: 0.05,
     // [min, max] rarity an enemy spawned in each zone starts with.
     ZONE_RARITY_RANGES: [[1, 3], [3, 6], [6, 9], [9, 12]],
@@ -62,7 +62,7 @@ export const SETTINGS = {
     // step up one rarity at a time with ENEMY_RARITY_UPGRADE_CHANCE, never
     // past the zone's maximum.
     ENEMY_RARITY_MAX: 12,
-    ENEMY_RARITY_UPGRADE_CHANCE: 0.3,
+    ENEMY_RARITY_UPGRADE_CHANCE: 0.25,
     // The boss rarity. Only an enemy that rolled ENEMY_RARITY_MAX can become
     // one, with this chance, and only while no other boss is alive.
     ENEMY_BOSS_RARITY: 13,
@@ -84,12 +84,12 @@ export const SETTINGS = {
     ENEMY_SIDE_LENGTH: 50,
 
     // ---------------- ENEMY STATS ----------------
-    ENEMY_BASE_HEALTH: 16,
+    ENEMY_BASE_HEALTH: 8,
     ENEMY_HEALTH_GROWTH: 2.5,
-    ENEMY_BASE_DAMAGE: 2,
+    ENEMY_BASE_DAMAGE: 1,
     ENEMY_DAMAGE_GROWTH: 2.5,
     ENEMY_BASE_XP: 2,
-    ENEMY_XP_GROWTH: 4,
+    ENEMY_XP_GROWTH: 5,
 
     // ---------------- SPAWNING ----------------
     MAX_ENEMIES: 1000,
