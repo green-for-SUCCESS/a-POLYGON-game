@@ -144,7 +144,7 @@ export const SETTINGS = {
     // PlayerHealth.js): after this long without taking damage, heal at the
     // base rate. Deliberately not scaled by level.
     PLAYER_REGEN_DELAY: 3000, // ms without damage before healing starts
-    PLAYER_REGEN_RATE: 4,     // HP per second
+    PLAYER_REGEN_RATE: 2,     // HP per second
     PLAYER_BASE_DAMAGE: 5,
     PLAYER_DAMAGE_GROWTH: 1.05,
 
