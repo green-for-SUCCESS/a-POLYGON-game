@@ -468,6 +468,12 @@ export function destroyPlayer(id) {
 // PLAYER MOVEMENT
 // =================================================
 export function playerMovementCheck() {
+    // Stunned: no movement force of the player's own (walking, jumping,
+    // starting a fastfall), but drag, gravity and knockback still act on the
+    // body, so external forces keep moving a stunned player.
+    const stunned = Date.now() < variable.playerStunUntil;
+    variable.player.setAlpha(stunned ? 0.55 : 1);
+
     // LEFT - RIGHT
 
     if (!variable.player.isFastFalling) {
@@ -476,7 +482,9 @@ export function playerMovementCheck() {
         let accelX = 0;
         let accelY = 0;
 
-        if (variable.cursors.left.isDown || variable.wasd.A.isDown) {
+        if (stunned) {
+            // no input force while stunned
+        } else if (variable.cursors.left.isDown || variable.wasd.A.isDown) {
             accelX -= SETTINGS.PLAYER_MOVE_FORCE / SETTINGS.PLAYER_MASS;
         }
         else if (variable.cursors.right.isDown || variable.wasd.D.isDown) {
@@ -502,6 +510,7 @@ export function playerMovementCheck() {
         // JUMP
 
         if (
+            !stunned &&
             (
                 variable.cursors.up.isDown ||
                 variable.wasd.W.isDown
@@ -534,6 +543,7 @@ export function playerMovementCheck() {
         (variable.fastfallReady && !variable.fastfallBlocked);
 
     if (
+        !stunned &&
         downHeld &&
         fastfallAllowed &&
         !variable.player.body.touching.down

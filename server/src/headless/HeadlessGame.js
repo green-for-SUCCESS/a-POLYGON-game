@@ -144,6 +144,8 @@ export class HeadlessGame {
         player.slashCooldownRemaining = 0;
         player.runEnded = false;
         player.lastPvpHit = null;
+        player.stunRemaining = 0;
+        player.stunned = false;
         resetPlayerHealthTimers(player);
     }
 
@@ -183,6 +185,15 @@ export class HeadlessGame {
         }
 
         if (player.fastfallDenied) {
+            return;
+        }
+
+        // A stunned player can't start a fastfall (their own movement); the
+        // request is latched like a cooldown denial, so holding Down doesn't
+        // fire it the moment the stun ends.
+        if (player.stunRemaining > 0) {
+            player.fastfallDenied = true;
+            this.pendingFastfallDenials.push({ sessionId });
             return;
         }
 
@@ -293,13 +304,16 @@ export class HeadlessGame {
             }
 
             const falloff = getLinearFalloff(distance, radius);
+            // Same knockback AND stun a fastfall gives enemies, with the same
+            // falloff (enemies: applyFastfallLanding).
             this._hitPlayer(
                 attackerId,
                 attacker,
                 targetId,
                 target,
                 Math.round(stats.fastfallDamage * falloff),
-                stats.fastfallKnockback * falloff
+                stats.fastfallKnockback * falloff,
+                stats.fastfallStunDuration * falloff
             );
         }
     }
@@ -312,16 +326,26 @@ export class HeadlessGame {
             && target.spawnExited;
     }
 
-    _hitPlayer(attackerId, attacker, targetId, target, damage, knockback) {
+    // `stunMs` > 0 stuns the target: the server tracks it (and refuses their
+    // fastfall meanwhile), and their client stops generating its own movement
+    // force for that long; knockback still moves them.
+    _hitPlayer(attackerId, attacker, targetId, target, damage, knockback, stunMs = 0) {
         applyPlayerDamage(target, damage, { attackerId, atMs: this._simTimeMs });
 
-        if (knockback > 0) {
+        if (stunMs > 0) {
+            target.stunRemaining = Math.max(target.stunRemaining || 0, stunMs);
+            target.stunned = true;
+            target.isFastFalling = false;
+        }
+
+        if (knockback > 0 || stunMs > 0) {
             // Same client-side knockback message enemy hits already use.
             this.pendingKnockbacks.push({
                 sessionId: targetId,
                 pusherX: attacker.x,
                 pusherY: attacker.y,
                 strength: knockback,
+                stunMs,
             });
         }
 
@@ -412,6 +436,11 @@ export class HeadlessGame {
         if (player.slashCooldownRemaining > 0) {
             player.slashCooldownRemaining = Math.max(0, player.slashCooldownRemaining - deltaMs);
         }
+
+        if (player.stunRemaining > 0) {
+            player.stunRemaining = Math.max(0, player.stunRemaining - deltaMs);
+        }
+        player.stunned = player.stunRemaining > 0;
     }
 
     killPlayer(sessionId) {

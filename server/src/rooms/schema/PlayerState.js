@@ -11,6 +11,10 @@ export const PlayerState = schema({
     maxHealth: { type: "number", default: 100 },
     isFastFalling: { type: "boolean", default: false },
     fastfallReady: { type: "boolean", default: true },
+    // Server-authoritative "currently stunned" (FFA fastfall hits), so every
+    // client can show it; the owning client also gets the duration in the
+    // knockback message.
+    stunned: { type: "boolean", default: false },
     name: { type: "string", default: "Player" },
     // Persistent XP as an exact decimal string: it can exceed what a Number
     // holds exactly (developer commands go up to 10^250). runXP is a

@@ -410,6 +410,7 @@ export class BattleRoom extends Room {
                 x: event.pusherX,
                 y: event.pusherY,
                 strength: event.strength,
+                stunMs: event.stunMs || 0,
             });
         }
     }

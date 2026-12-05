@@ -434,11 +434,18 @@ async function attemptConnect(generation) {
             }
 
             variable.player.isFastFalling = false;
-            applyKnockback(
-                { x: data.x, y: data.y },
-                variable.player,
-                data.strength ?? SETTINGS.ENEMY_KNOCKBACK
-            );
+            if (data.strength > 0 || data.strength == null) {
+                applyKnockback(
+                    { x: data.x, y: data.y },
+                    variable.player,
+                    data.strength ?? SETTINGS.ENEMY_KNOCKBACK
+                );
+            }
+            // Stun only blocks the player's own movement input (see
+            // playerMovementCheck); the knockback above still moves them.
+            if (data.stunMs > 0) {
+                variable.playerStunUntil = Math.max(variable.playerStunUntil, Date.now() + data.stunMs);
+            }
         });
 
         // Sent once per boss, to everyone, when it actually spawns.
@@ -549,6 +556,8 @@ async function attemptConnect(generation) {
                     remote.targetY = playerState.y;
                     setRemotePlayerName(remote, playerState.name);
                     applyPlayerPolygon(remote, getPlayerLevelFromState(playerState));
+                    // Remote players' stun comes from the server's flag.
+                    remote.sprite.setAlpha(playerState.stunned ? 0.55 : 1);
 
                     const prevHealth = remote.health;
                     const nextHealth = playerState.health;

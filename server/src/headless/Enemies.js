@@ -95,6 +95,9 @@ export function stepEnemyMovement(enemies, deltaMs) {
 
 export function updateEnemyAI(enemies, players, deltaMs) {
     for (const [, { body: enemy }] of enemies) {
+        if (enemy.isBoss) {
+            enemy.stunRemaining = 0; // bosses can't be stunned
+        }
         if (enemy.stunRemaining > 0) {
             enemy.stunRemaining -= deltaMs;
             enemy.moveIntent = 0;
@@ -199,9 +202,12 @@ function _patrol(enemy, deltaMs) {
 
 export function startEnemyAttack(enemy, targetPlayer, allPlayers) {
     enemy.state = ENEMY_STATE.WINDUP;
-    // Existing attack commitment: the enemy plants its feet when winding up.
+    // While attacking (WINDUP -> ATTACK -> COOLDOWN) the enemy generates no
+    // movement force of its own: moveIntent is 0 here and updateEnemyAI
+    // leaves it alone until the enemy is IDLE again. Its velocity is NOT
+    // reset, though: it used to be zeroed here, which cancelled any knockback
+    // it was carrying (and its fall). External forces keep acting normally.
     enemy.moveIntent = 0;
-    enemy.setVelocity(0, 0);
 
     enemy.attackDirection = Math.atan2(
         targetPlayer.y - enemyCenterY(enemy),
@@ -213,7 +219,7 @@ export function startEnemyAttack(enemy, targetPlayer, allPlayers) {
 }
 
 export function tickEnemyAttack(enemy, deltaMs) {
-    if (enemy.stunRemaining > 0) {
+    if (enemy.stunRemaining > 0 && !enemy.isBoss) {
         return;
     }
 
@@ -261,6 +267,13 @@ export function applyEnemyHit(body, { damage, fromX, fromY, strength, stunMs = 0
     }
 
     body.health -= damage;
+
+    // The rarity-13 boss takes damage but ignores knockback and stun from
+    // every source. This is the only place player attacks move or stun an
+    // enemy, so the immunity is enforced here, on the server.
+    if (body.isBoss) {
+        return;
+    }
 
     applyKnockbackToVelocity(
         body.velocity,

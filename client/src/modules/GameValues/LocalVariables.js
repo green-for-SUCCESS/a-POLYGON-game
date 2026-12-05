@@ -47,6 +47,8 @@ export const variable = {
     spawnExited: false,
     fastfallReady: true,
     fastfallBlocked: false,
+    // Date.now() until which the local player is stunned (no own movement).
+    playerStunUntil: 0,
     // Exact decimal string (may exceed 2^53 after developer commands).
     persistentXP: "0",
     runXP: 0,
