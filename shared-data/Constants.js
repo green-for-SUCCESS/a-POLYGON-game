@@ -152,9 +152,9 @@ export const SETTINGS = {
     PLAYER_FASTFALL_DAMAGE: 16,
     PLAYER_FASTFALL_DAMAGE_GROWTH: 1.05,
     PLAYER_FASTFALL_RADIUS: 180,
-    PLAYER_FASTFALL_KNOCKBACK: 2500,
+    PLAYER_FASTFALL_KNOCKBACK: 1500,
     PLAYER_FASTFALL_KNOCKBACK_GROWTH: 1.08,
-    PLAYER_FASTFALL_STUN: 500,
+    PLAYER_FASTFALL_STUN: 1500,
 
     // Fixed base gameplay value — does NOT scale with player level.
     // Future items may reduce the effective cooldown (see getFastfallCooldown in Combat.js),
@@ -166,7 +166,7 @@ export const SETTINGS = {
     PLAYER_SLASH_RANGE: 140,
     PLAYER_SLASH_ARC: 40,        // degrees — much narrower than ENEMY_ATTACK_SWEEP
     PLAYER_SLASH_COOLDOWN: 350,  // ms
-    PLAYER_SLASH_KNOCKBACK: 800,
+    PLAYER_SLASH_KNOCKBACK: 1000,
     PLAYER_SLASH_VISUAL_DURATION: 120, // ms, client-side placeholder visual only
 
     // ---------------- FREE-FOR-ALL (PvP) ----------------
